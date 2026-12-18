@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InspectQueue</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101923;color:#e4eef8;font:15px system-ui}header{padding:24px 5%;border-bottom:1px solid #344757}h1,h2,h3,p{margin:0 0 12px}small,.muted{color:#a8bccc}main{max-width:1150px;margin:auto;padding:24px}.cards{display:flex;gap:12px;flex-wrap:wrap}.card,.panel{background:#192836;border:1px solid #344757;border-radius:12px;padding:18px;margin-bottom:16px}.card{flex:1;min-width:110px}.value{font-size:30px;font-weight:700;color:#66d9bf}.grid{display:grid;grid-template-columns:280px 1fr;gap:16px}button,input{font:inherit;border:1px solid #405568;border-radius:8px;padding:10px}button{background:#66d9bf;color:#10201b;cursor:pointer;font-weight:650}input{background:#101923;color:#e4eef8;width:100%;margin:6px 0 12px}.job{display:block;background:#293b4b;color:#e4eef8;text-align:left;width:100%;margin:6px 0;font-weight:400}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101923;padding:12px;border-radius:8px}.event{padding:9px 0;border-bottom:1px solid #344757}.warn{color:#ffbb77}@media(max-width:720px){.grid{grid-template-columns:1fr}}
+</style>
+<header><h1>InspectQueue</h1><small>Durable inspection processing · Local operations dashboard</small></header>
+<main><div id="cards" class="cards"></div><div class="grid"><aside>
+<section class="panel"><h2>Submit job</h2><label>Asset<input id="asset" value="Roof panel 07" maxlength="100"></label>
+<label><input id="fail" type="checkbox" style="width:auto"> Simulate first-attempt failure</label>
+<button id="submit">Queue sample readings</button><p id="error" class="warn"></p></section>
+<section class="panel"><h2>Recent jobs</h2><div id="jobs"></div></section></aside>
+<article class="panel" id="detail"><p class="muted">Select a job to view its result and event history.</p></article>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);let selected=null;
+function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+async function request(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const v=await r.json();if(!r.ok)throw Error(v.error||'Request failed');return v}
+function show(j){selected=j.id;const n=$('detail');n.replaceChildren(el('h2','Job '+j.id.slice(0,8)),el('p',j.status+' · attempt '+j.attempts+'/'+j.max_attempts),el('h3','Result'),el('pre',JSON.stringify(j.result||{error:j.error},null,2)),el('h3','Event history'));for(const e of j.events)n.append(el('div',new Date(e.at*1000).toLocaleTimeString()+' · '+e.message,'event'))}
+async function refresh(){try{const jobs=await request('/api/jobs');const cards=$('cards');cards.replaceChildren();for(const status of ['queued','running','completed','failed']){const c=el('div',status,'card');c.append(el('div',String(jobs.filter(j=>j.status===status).length),'value'));cards.append(c)}const root=$('jobs');root.replaceChildren();for(const j of jobs){const b=el('button',j.payload.asset+' · '+j.status,'job');b.onclick=()=>show(j);root.append(b)}const current=jobs.find(j=>j.id===selected);if(current)show(current)}catch(e){$('error').textContent=e.message}}
+$('submit').onclick=async()=>{try{$('error').textContent='';const j=await request('/api/jobs',{key:crypto.randomUUID(),payload:{asset:$('asset').value,readings:[18,19,21,20,22,19,20],fail_first:$('fail').checked}});show(j);await refresh()}catch(e){$('error').textContent=e.message}};
+refresh();setInterval(refresh,1000);
+</script></html>
+
